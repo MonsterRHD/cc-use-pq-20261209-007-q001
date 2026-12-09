@@ -1,5 +1,6 @@
 import { code, requireFact, choice, integer, words, reasons } from '../ledger/input.js';
-import { purchaseOf, requireUnit, variantOf } from '../ledger/sales.js';
+import { purchaseOf, requireUnit, variantOf, saleUnits } from '../ledger/sales.js';
+import { refundPlan } from '../ledger/offers.js';
 import { reserve, fulfill, shelfOf, activeHold } from '../ledger/shelf.js';
 import { receiveItem } from './custody.js';
 import { deadlines } from './eligibility.js';
@@ -67,8 +68,15 @@ export function closeClaim(data, claim, input, now) {
     'duplicate-settlement', '结算凭证已使用', 409);
   const note = words(input.note, '结算说明');
   if (claim.remedy === 'exchange') fulfill(data, claim, now);
+  const receipt = purchaseOf(data, claim.sale);
+  const unit = saleUnits(receipt).find(row => row.id === claim.unit);
+  const plan = claim.remedy === 'refund' ? refundPlan(data, receipt, unit) : null;
   claim.settlement = {
-    reference, serial:data.serial + 1, kind: claim.remedy, value: claim.remedy === 'refund' ? claim.paid : 0,
+    reference, serial:data.serial + 1, kind: claim.remedy,
+    value: claim.remedy === 'refund' ? plan.refund : 0,
+    restored: plan ? plan.restored : 0,
+    offer: plan ? plan.offer : null,
+    offerStatus: plan ? plan.status : null,
     replacement: claim.replacement, original: claim.variant, paid: claim.paid, at: now,
     tag: claim.custody, unit: claim.unit, sale: claim.sale, actor: input.actor,
   };
@@ -87,8 +95,13 @@ export function cancelClaim(claim, input, now) {
 }
 
 export function claimView(data, claim, now) {
+  const receipt = purchaseOf(data, claim.sale);
+  const unit = saleUnits(receipt).find(row => row.id === claim.unit);
+  const preview = claim.remedy === 'refund' && !claim.settlement
+    ? refundPlan(data, receipt, unit) : null;
   return {
     ...claim, title: variantOf(data, claim.variant).title, reasonText: reasons[claim.reason],
+    gross: unit.gross, discount: unit.discount, refundPreview: preview,
     custodyItem: claim.custody ? data.custody[claim.custody] : null,
     hold: claim.replacement ? {
       active: activeHold(claim, now), until: claim.until, shelf: shelfOf(data, claim.replacement, now),

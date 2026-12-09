@@ -4,11 +4,19 @@ import { activeHold, alternatives, shelfOf } from '../ledger/shelf.js';
 import { claimView, statuses } from './cases.js';
 import { custodyReport } from './custody.js';
 import { explainEligibility } from './eligibility.js';
+import { receiptPlans, offerState } from '../ledger/offers.js';
 
 export function saleView(data, id, now) {
   const receipt = purchaseOf(data, id);
   const units = eligibleUnits(data, id);
-  return { ...receipt, total: saleTotal(receipt), units, eligibility:explainEligibility(receipt,units,now),
+  const plans = new Map(receiptPlans(data, receipt).map(row => [row.unit, row]));
+  for (const unit of units) unit.plan = plans.get(unit.id)?.plan ?? null;
+  const offers = (receipt.offers ?? []).map(offer => {
+    const state = offerState(data, receipt, offer);
+    return { id: offer.id, title: offer.title, threshold: offer.threshold,
+      discount: offer.discount, lines: offer.lines, ...state };
+  });
+  return { ...receipt, offers, total: saleTotal(receipt), units, eligibility:explainEligibility(receipt,units,now),
     history: Object.values(data.claims).filter(claim => claim.sale === id)
       .map(claim => claimView(data, claim, now)),
     variants: Object.fromEntries([...new Set(units.map(row => row.variant))]
@@ -22,9 +30,11 @@ export function summary(data, now, filter = null) {
   const rows = [];
   let waitingStock = 0;
   let refunded = 0;
+  let restored = 0;
   for (const claim of Object.values(data.claims)) {
     counts[claim.status]++;
     refunded += claim.settlement?.value ?? 0;
+    restored += claim.settlement?.restored ?? 0;
     const reserveExpired = claim.replacement && ['review','received'].includes(claim.status) && !activeHold(claim, now);
     waitingStock += Number(Boolean(reserveExpired));
     if (!filter || claim.status === filter) {
@@ -37,7 +47,7 @@ export function summary(data, now, filter = null) {
   }
   rows.sort((a, b) => b.opened.localeCompare(a.opened) || Number(b.id.slice(1)) - Number(a.id.slice(1)));
   return {
-    visible: rows, serial: data.serial, counts, waitingStock, refunded,
+    visible: rows, serial: data.serial, counts, waitingStock, refunded, restored,
     receipts: Object.values(data.sales).sort((a,b) => b.sold.localeCompare(a.sold) || a.id.localeCompare(b.id))
       .map(sale => ({ id: sale.id, store: sale.store, sold: sale.sold, total: saleTotal(sale) })),
   };

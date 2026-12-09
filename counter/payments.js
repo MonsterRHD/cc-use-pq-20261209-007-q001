@@ -7,13 +7,14 @@ export async function render(context) {
   if (!context.live()) return;
   const content = context.id ? panel('正式结算记录',pairs([
     ['结算号',payment.reference],['类型',state(payment.kind)],['款项',money(payment.value)],
+    ['恢复优惠',payment.restored ? money(payment.restored) + '（非款项）' : '—'],
     ['该件实付',money(payment.paid)],['原件',payment.original],['换出规格',payment.replacement ?? '—'],
     ['小票',open(context,'sale',payment.sale,payment.sale)],['单件位',payment.unit],['保管签',payment.tag],
     ['售后',open(context,'case',payment.claim,payment.claim)],['结算时间',payment.at],
   ]), n('a',{ href:'/api/payments/'+encodeURIComponent(payment.reference),download:payment.reference+'.json' },'下载 JSON')) :
-    panel('柜台已办结算',table(['结算号','售后单','方式','退款','时间'],payment.map(row=>[
+    panel('柜台已办结算',table(['结算号','售后单','方式','退款','恢复优惠','时间'],payment.map(row=>[
       open(context,'payments',row.reference,row.reference),open(context,'case',row.claim,row.claim),
-      state(row.kind),money(row.value),row.at,
+      state(row.kind),money(row.value),row.restored ? money(row.restored) : '—',row.at,
     ])));
   const reference = input('凭证号',{ maxlength:40 });
   const lookup = n('form',{ onsubmit:event => {

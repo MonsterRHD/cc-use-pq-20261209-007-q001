@@ -38,10 +38,26 @@ function currentClaim(context, claim) {
     ['原件位',claim.unit],['柜台状态',state(claim.status)],['售后原因',claim.reasonText],
     ['方式',state(claim.remedy)],['单件实付',money(claim.paid)],
   ];
+  if (claim.gross !== undefined && claim.gross !== claim.paid) {
+    values.push(['单件原价',money(claim.gross)],['分摊组合立减',money(claim.discount)]);
+  }
+  if (claim.refundPreview) {
+    const plan = claim.refundPreview;
+    const text = { active:'组合仍成立，按该件实付退款', breaks:'退货破坏组合，保留件的优惠恢复',
+      broken:'组合已破坏，按该件原价退款', plain:'未参加组合，按实付退款' }[plan.status];
+    values.push(['退款口径',text],['预计实际退款',money(plan.refund)]);
+    if (plan.restored) values.push(['本次恢复优惠',money(plan.restored) + '（非退款款项）']);
+  }
   if (claim.hold) values.push(['替换规格',claim.hold.shelf.title],['仓内可用',claim.hold.shelf.available],
     ['换货预留',claim.hold.active ? '已保留至 ' + claim.hold.until : '当前未保留']);
   if (claim.custodyItem) values.push(['保管签',claim.custodyItem.tag],['实物',state(claim.custodyItem.state)]);
-  if (claim.settlement) values.push(['结算凭证',open(context,'payments',claim.settlement.reference,claim.settlement.reference)]);
+  if (claim.settlement) {
+    values.push(['结算凭证',open(context,'payments',claim.settlement.reference,claim.settlement.reference)]);
+    if (claim.settlement.kind === 'refund') {
+      values.push(['实际退款',money(claim.settlement.value)]);
+      if (claim.settlement.restored) values.push(['恢复优惠',money(claim.settlement.restored) + '（非款项）']);
+    }
+  }
   return panel('售后事实',pairs(values));
 }
 

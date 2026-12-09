@@ -1,6 +1,17 @@
 import { n, get, money, panel, pairs, state, table, select, field, textarea, box, commit } from './dom.js';
 import { open } from './gateway.js';
 
+const planText = { active:'组合仍成立，按该件实付退', breaks:'本次退货破坏组合', broken:'组合已破坏，按原价退', plain:'未参加组合，按实付退' };
+
+function offerPanel(receipt) {
+  if (!receipt.offers.length) return null;
+  return panel('组合优惠', table(['优惠','门槛','参与件位','组合立减','当前状态'], receipt.offers.map(offer => [
+    offer.title, offer.threshold + ' 件', offer.lines.join('、'), money(offer.discount),
+    offer.broken ? '已破坏（恢复 ¥' + (offer.discount / 100).toFixed(2) + '）'
+      : offer.active ? '成立中（已保留 ' + offer.keptCount + ' 件）' : '未成立',
+  ])));
+}
+
 function conditions(receipt) {
   const titles = { 'before-sale':'未到购买日',closed:'可办期已结束',open:'期内' };
   return panel('可办期限',pairs([
@@ -9,6 +20,13 @@ function conditions(receipt) {
   ]),table(['原因','截止（UTC）','状态'],receipt.eligibility.reasons.map(reason=>[
     reason.title,reason.end.slice(0,10)+' 00:00 前',titles[reason.phase],
   ])));
+}
+
+function planHint(unit) {
+  const plan = unit.plan;
+  if (!plan) return '已结算';
+  return planText[plan.status] + (plan.restored ? ' · 实际退 ' + money(plan.refund)
+    + ' · 恢复优惠 ' + money(plan.restored) : ' · 实际退 ' + money(plan.refund));
 }
 
 function form(context, receipt) {
@@ -28,7 +46,13 @@ function form(context, receipt) {
     const alternatives = receipt.variants[original.variant];
     replacement = select('换货规格', alternatives.map(row =>
       [row.id,row.title + ' · 可用 ' + row.available, row.available === 0]));
-    candidate.replaceChildren(pairs([['该件实际实付',money(original.paid)]]),
+    const facts = [
+      ['该件实际实付',money(original.paid)],
+      ['该件原价',money(original.gross)],
+    ];
+    if (original.discount) facts.push(['分摊组合立减',money(original.discount)]);
+    candidate.replaceChildren(pairs(facts),
+      remedy.value === 'refund' ? n('p',{ class:'plan-hint' },planHint(original)) : null,
       remedy.value === 'exchange' ? field('换货规格',replacement) : null);
   }
   unit.addEventListener('change',update);
@@ -48,9 +72,15 @@ export async function render(context) {
   context.root.replaceChildren(n('div',{ class:'heading' },n('h2',{},'小票 ' + receipt.id),
     open(context,'queue','','返回柜台')),
     panel('付款记录',pairs([['购买店',receipt.store],['购买日',receipt.sold],['整单实付',money(receipt.total)]]),
-      table(['单件','商品','该件实付','当前售后'],receipt.units.map(unit => [
-        unit.id,unit.title,money(unit.paid),unit.claim ? open(context,'case',unit.claim,unit.claim) : '可办理',
+      table(['单件','商品','原价','该件实付','分摊立减','组合','当前售后'],receipt.units.map(unit => [
+        unit.id,unit.title,money(unit.gross),money(unit.paid),
+        unit.discount ? money(unit.discount) : '—', unit.offer ?? '—',
+        unit.claim ? open(context,'case',unit.claim,unit.claim) : '可办理',
       ]))),
+    offerPanel(receipt),
+    panel('退款口径',table(['单件','实付','原价','立减','结算说明'],receipt.units.map(unit => [
+      unit.id,money(unit.paid),money(unit.gross),unit.discount ? money(unit.discount) : '—',planHint(unit),
+    ]))),
     conditions(receipt),
     form(context,receipt),
     panel('售后历史',table(['单号','单件','办理方式','状态'],receipt.history.map(row => [

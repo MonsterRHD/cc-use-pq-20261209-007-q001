@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { code, requireFact } from './input.js';
 import { saleUnits } from './sales.js';
 import { activeHold } from './shelf.js';
+import { refundPlan } from './offers.js';
 
 export function empty() {
   return { schema: 1, serial: 0, next: 1, variants: {}, sales: {}, claims: {},
@@ -26,6 +27,23 @@ export function validate(data, now) {
   const used = new Set();
   const settlements = new Set();
   const holds = new Map();
+  const priorRefunds = new Map();
+  for (const sale of Object.values(data.sales)) {
+    const offerIds = new Set();
+    for (const offer of sale.offers ?? []) {
+      check(!offerIds.has(offer.id), '组合优惠编号 ' + offer.id);
+      offerIds.add(offer.id);
+      const members = units.get(sale.id).filter(unit => offer.lines.includes(unit.line));
+      check(members.length >= offer.threshold && offer.threshold >= 2, '组合门槛 ' + offer.id);
+      const discount = members.reduce((sum, unit) => sum + unit.discount, 0);
+      check(discount === offer.discount && offer.discount > 0, '组合立减守恒 ' + offer.id);
+    }
+    for (const unit of units.get(sale.id)) {
+      check(unit.gross >= unit.paid && unit.paid > 0 && unit.gross - unit.paid === unit.discount,
+        '件位金额 ' + sale.id + '/' + unit.id);
+      check(unit.offer === null || offerIds.has(unit.offer), '组合归属 ' + sale.id + '/' + unit.id);
+    }
+  }
   for (const [key, claim] of Object.entries(data.claims)) {
     const original = units.get(claim.sale)?.find(unit => unit.id === claim.unit);
     check(original?.variant === claim.variant && original?.paid === claim.paid, '小票权益 ' + key);
@@ -48,8 +66,23 @@ export function validate(data, now) {
       const file = claim.settlement;
       check(file && file.sale === claim.sale && file.unit === claim.unit
         && file.paid === claim.paid && file.tag === claim.custody, '结算事实 ' + key);
-      check(file.kind === claim.remedy && file.value === (claim.remedy === 'refund' ? claim.paid : 0),
-        '结算金额 ' + key);
+      check(file.kind === claim.remedy, '结算方式 ' + key);
+      if (claim.remedy === 'refund') {
+        const receipt = data.sales[claim.sale];
+        const unit = saleUnits(receipt).find(row => row.id === claim.unit);
+        // 按结算流水顺序重放：计算本笔方案时只计入此前已结算的退款。
+        const snapshot = priorRefunds.get(claim.sale) ?? [];
+        const stub = { claims: Object.fromEntries(snapshot.map(unitId =>
+          [unitId, { sale: claim.sale, unit: unitId, status:'completed', settlement:{ kind:'refund' } }])) };
+        const replay = refundPlan(stub, receipt, unit);
+        check(file.value === replay.refund && (file.restored ?? 0) === replay.restored
+          && file.offer === replay.offer && file.offerStatus === replay.status,
+          '组合退款金额 ' + key);
+        if (!priorRefunds.has(claim.sale)) priorRefunds.set(claim.sale, []);
+        priorRefunds.get(claim.sale).push(claim.unit);
+      } else {
+        check(file.value === 0 && (file.restored ?? 0) === 0 && file.offer === null, '换货结算金额 ' + key);
+      }
       check(!settlements.has(file.reference), '结算凭证重复');
       settlements.add(file.reference);
     } else check(!claim.settlement, '未结算 ' + key);

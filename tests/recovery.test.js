@@ -87,11 +87,11 @@ test('日期、门店和一次次实际结算在同一对账结果中守恒', t=
   settle(desk,b,'PAY-2');
   settle(desk,c,'PAY-3');
   const all=desk.closeout(null,null);
-  assert.deepEqual(all.totals,{cases:3,refunds:2,refunded:15901,exchanges:1});
+  assert.deepEqual(all.totals,{cases:3,refunds:2,refunded:15901,restored:0,exchanges:1});
   assert.deepEqual(all.days.map(row=>row.day),['2026-12-10','2026-12-09']);
   const latest=desk.closeout('2026-12-10','2026-12-10');
   assert.equal(latest.payments.length,2);
-  assert.deepEqual([latest.totals.refunded,latest.totals.exchanges],[9900,1]);
+  assert.deepEqual([latest.totals.refunded,latest.totals.exchanges,latest.totals.restored],[9900,1,0]);
   assert.equal(latest.days[0].stores.length,2);
   assert.ok(latest.payments.some(row=>row.store==='南河街店' && row.purchased==='2026-12-01'));
   assert.throws(()=>desk.closeout('2026-12-12','2026-12-10'),{code:'invalid-interval'});
@@ -100,8 +100,7 @@ test('日期、门店和一次次实际结算在同一对账结果中守恒', t=
   const rows=exportCloseout(latest).trimEnd().split('\n');
   assert.equal(rows.length,3);
   assert.ok(rows.some(row=>row.includes('PAY-2') && row.includes('9900')));
-  assert.ok(rows.every(row=>!row.includes('PAY-1')));
-});
+  assert.ok(rows.every(row=>!row.includes('PAY-1')));});
 
 test('柜台选择过滤不改变全局对账，拒绝重复保管签和结算号', t=>{
   const { desk }=setup(t);
@@ -134,12 +133,13 @@ test('对账导出保留正常数值并区分来源文本和空字段', t=>{
   assert.equal(report.days[0].stores[0].store,'=梧桐店\t新区');
   const [head,line,ending]=exportCloseout(report).split('\n');
   assert.equal(ending,'');
-  assert.equal(head.split('\t').length,9);
+  assert.equal(head.split('\t').length,10);
   const cells=line.split('\t');
-  assert.equal(cells.length,9);
+  assert.equal(cells.length,10);
   assert.equal(cells[0],'2026-12-09');
   assert.equal(cells[1],"'=梧桐店 新区");
   assert.equal(cells[7],'3001');
-  assert.equal(cells[8],'');
+  assert.equal(cells[8],'0');
+  assert.equal(cells[9],'');
   assert.equal(desk.closeout('2026-12-09','2026-12-09').payments[0].reference,'PAY-Q');
 });

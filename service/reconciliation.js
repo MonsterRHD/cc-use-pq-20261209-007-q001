@@ -15,7 +15,7 @@ function within(date, bounds) {
 }
 
 function totals() {
-  return { cases:0, refunds:0, refunded:0, exchanges:0 };
+  return { cases:0, refunds:0, refunded:0, restored:0, exchanges:0 };
 }
 
 function accumulate(target, row) {
@@ -23,6 +23,7 @@ function accumulate(target, row) {
   if (row.kind === 'refund') {
     target.refunds++;
     target.refunded += row.value;
+    target.restored += row.restored ?? 0;
   } else target.exchanges++;
 }
 
@@ -84,10 +85,10 @@ function escaped(value) {
 }
 
 export function exportCloseout(bundle) {
-  const rows = [['结算日','原门店','结算号','售后','小票','件位','方式','款项（分）','换出规格']];
+  const rows = [['结算日','原门店','结算号','售后','小票','件位','方式','款项（分）','恢复优惠（分）','换出规格']];
   for (const row of bundle.payments) {
     rows.push([row.day,row.store,row.reference,row.claim,row.sale,row.unit,
-      row.kind==='refund'?'退款':'换货',row.value,row.replacement]);
+      row.kind==='refund'?'退款':'换货',row.value,row.restored ?? 0,row.replacement]);
   }
   return rows.map(row=>row.map(escaped).join('\t')).join('\n')+'\n';
 }

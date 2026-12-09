@@ -76,7 +76,7 @@ async function run(browser, directory, mode, assets) {
     assert.equal(result.receipt[0].eligible,false);
     assert.equal(result.credit.replacement,'YS-80');
     assert.equal(result.stock.find(item=>item.tag==='TAG-01').state,'quarantined');
-    assert.deepEqual(result.recon.totals,{ cases:2,refunds:1,refunded:6000,exchanges:1 });
+    assert.deepEqual(result.recon.totals,{ cases:2,refunds:1,refunded:6000,restored:0,exchanges:1 });
     assert.deepEqual([result.shelf.stock,result.shelf.held,result.shelf.available],[0,0,0]);
     return { marks,result };
   } finally {

@@ -45,6 +45,7 @@ async function queue(context) {
       ['待验收',data.counts.review],['已收待结',data.counts.received],
       ['预留过期',data.waitingStock],['累计退款',money(data.refunded)],
     ].map(([title,number]) => n('article',{},n('span',{},title),n('strong',{},number)))),
+    n('p',{ class:'plan-hint' },'累计恢复优惠 ' + money(data.restored ?? 0) + '（价格调整，不计入退款款项）'),
     panel('最近小票',lookup,table(['小票','门店','购买日','实付'],recent)),
     panel('售后单',field('状态筛选',filter),table(['单号','小票','商品','方式','状态','预留'],rows)),
   );

@@ -87,6 +87,49 @@ test('过时、岗位错误、错误类型与无效路由不会写入新状态',
   assert.equal(noJSON.status,404);
 });
 
+test('组合部分退货的实际退款、恢复优惠与对账在 HTTP 层逐笔可核对',async t=>{
+  const {get,post}=await backend(t);
+  const ticket=await (await get('/api/sale/T-212')).json();
+  assert.equal(ticket.total,25000);
+  assert.deepEqual(ticket.offers.map(offer=>[offer.id,offer.discount,offer.active]),
+    [['O-1',3000,true]]);
+  const flow=async (unit,request,tag,reference)=>{
+    const opened=await post('/api/case',{ actor:'MEI',request,sale:'T-212',unit,
+      reason:'attachment',remedy:'refund',note:'附件问题退货' });
+    assert.equal(opened.status,200);
+    const {claim}=await opened.json();
+    assert.equal(claim.refundPreview.offer, claim.unit.startsWith('L3') ? null : 'O-1');
+    const received=await post('/api/case/'+claim.id+'/receive',{ actor:'MEI',request:'R-'+request,
+      expected:claim.version,tag,result:'verified',note:'实物一致' });
+    const version=(await received.json()).claim.version;
+    const settled=await post('/api/case/'+claim.id+'/settle',{ actor:'QIN',request:'C-'+request,
+      expected:version,reference,note:'组合调整后结算' });
+    return (await settled.json()).settlement;
+  };
+  const first=await flow('L1:1','OPEN-C1','TAG-C1','PAY-C1');
+  assert.equal(first.value,7000);
+  assert.equal(first.restored,1500);
+  assert.equal(first.offerStatus,'breaks');
+  const second=await flow('L2:1','OPEN-C2','TAG-C2','PAY-C2');
+  assert.equal(second.value,10000);
+  assert.equal(second.restored,0);
+  const third=await flow('L3:1','OPEN-C3','TAG-C3','PAY-C3');
+  assert.equal(third.value,8000);
+  assert.equal(third.offer,null);
+  const recon=await (await get('/api/closeout')).json();
+  assert.equal(recon.totals.refunded,25000);
+  assert.equal(recon.totals.restored,1500);
+  const tsv=await (await get('/api/closeout?download=1')).text();
+  const row=tsv.trimEnd().split('\n').find(line=>line.includes('PAY-C1')).split('\t');
+  assert.equal(row[7],'7000');
+  assert.equal(row[8],'1500');
+  const payment=await (await get('/api/payments/PAY-C1')).json();
+  assert.equal(payment.value,7000);
+  assert.equal(payment.restored,1500);
+  const after=await (await get('/api/sale/T-212')).json();
+  assert.equal(after.offers[0].broken,true);
+});
+
 test('真实构建入口、字节、资源响应和按需引用吻合',async t=>{
   const {get,manifest,assets}=await backend(t);
   const initial=await get('/');

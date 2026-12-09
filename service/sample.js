@@ -26,6 +26,13 @@ export function sample(today = new Date()) {
   addSale(state, { id:'T-211', store:'梧桐路店', sold:earlier(today, 2), lines:[
     { id:'L1', variant:'YS-73', quantity:2, paid:14000 },
   ] });
+  addSale(state, { id:'T-212', store:'梧桐路店', sold:earlier(today, 1), lines:[
+    { id:'L1', variant:'YS-73', quantity:1, paid:8500, gross:10000 },
+    { id:'L2', variant:'QQ-80', quantity:1, paid:8500, gross:10000 },
+    { id:'L3', variant:'YS-B80', quantity:1, paid:8000 },
+  ], offers:[
+    { id:'O-1', title:'两件组合立减', threshold:2, discount:3000, lines:['L1','L2'] },
+  ] });
   addSale(state, { id:'T-198', store:'南河街店', sold:earlier(today, 8), lines:[
     { id:'L1', variant:'QQ-80', quantity:1, paid:9900 },
   ] });

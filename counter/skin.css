@@ -44,6 +44,7 @@ button { border:1px solid #b899aa; border-radius:4px; background:#f9edf3; color:
 button.primary { color:white; background:#754960; }
 button:disabled { opacity:.65; cursor:default; }
 .feedback { min-height:1.5em; margin:5px 0; }
+.plan-hint { background:#f6eff3; border-radius:4px; padding:8px 10px; font-size:14px; }
 .error,[role=alert] { color:#96392b; }
 fieldset { border:1px solid #e5dce1; margin:6px 0; }
 :focus-visible { outline:2px solid #a56784; outline-offset:2px; }
